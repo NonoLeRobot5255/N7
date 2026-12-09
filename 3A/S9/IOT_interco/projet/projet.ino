@@ -7,8 +7,8 @@
 #include <coap-simple.h>
 
 // Parametres pour le WiFi
-const char* ssid = "pinetwork";
-const char* mdp = "12345678";
+const char* ssid = "Ste";
+const char* mdp = "martinos";
 IPAddress monAdresseIp;
 
 // On set tout pour UDP
@@ -16,7 +16,26 @@ WiFiUDP Udp;
 Coap coap(Udp);
 int localUdpPort = 4832;
 
+bool ledAllumee = false;
 
+void callbackLed(CoapPacket &packet, IPAddress ip, int port) {
+  // Copier le payload reçu en chaîne C
+  char message[128];
+  int len = min((int)packet.payloadlen, 127);  
+  memcpy(message, packet.payload, len);
+  message[len] = '\0';
+
+  Serial.printf("Requete recue (%d octets) : %s\n", (int)packet.payloadlen, message);
+
+  if (len > 0) {                       // payload "1" ou "0"
+    ledAllumee = (message[0] == '1');
+    digitalWrite(LED_BUILTIN, ledAllumee ? LOW : HIGH);  // LED inversée
+  }
+
+  // Répondre avec l'état courant
+  Serial.printf("Reponse envoyee a %s:%d\n", ip.toString().c_str(), port);
+  coap.sendResponse(ip, 4832, packet.messageid, "Je vous aime les gars <3");
+} 
 
 
 void setup() {
@@ -43,22 +62,13 @@ void setup() {
   Udp.begin(localUdpPort);
 
   // On set Coap
-
-
-  coap.start();
+  pinMode(LED_BUILTIN, OUTPUT); 
+  coap.server(callbackLed, "led");
+  coap.start(localUdpPort);
   
 
 }
 
 void loop() {
   coap.loop();
-
-  int alea = random(0, 100);          // entre 0 et 99
-  char valeur[8];
-  snprintf(valeur, sizeof(valeur), "%d", alea);
-
-  coap.put(IPAddress(10, 42, 0, 1), 4832, "test/foo", valeur);
-  Serial.printf("Envoye : %s\n", valeur);
-
-  delay(2000);                        // un envoi toutes les 5 s
 }
